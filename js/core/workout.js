@@ -1,19 +1,22 @@
 // Workout logging. Every function returns a new workout; nothing is mutated.
+import { targetsOf } from './plan.js';
 
-export const DEFAULT_PLANNED = { sets: 3, reps: { min: 8, max: 12 }, restSet: 90, restAfter: 120 };
-
-// Starting targets for a newly added exercise; timed ones (e.g. plank) get a 30 s hold.
+// Starting targets for a newly added exercise: 3 sets of 8-12, or 3 × 30 s holds for timed ones.
 export function defaultPlanned(kind) {
-  if (kind === 'timed') return { sets: 3, reps: { min: 30, max: 30 }, restSet: 60, restAfter: 90 };
-  return structuredClone(DEFAULT_PLANNED);
+  const reps = kind === 'timed' ? { min: 30, max: 30 } : { min: 8, max: 12 };
+  return {
+    targets: Array.from({ length: 3 }, () => ({ reps: { ...reps }, weight: null })),
+    restSet: kind === 'timed' ? 60 : 90,
+    restAfter: kind === 'timed' ? 90 : 120,
+  };
 }
 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const clone = x => structuredClone(x);
 
-function setFromTarget(planned) {
-  const set = { targetReps: { ...planned.reps }, reps: planned.reps.max, weight: planned.weight ?? null, done: false };
-  if (planned.weight != null) set.targetWeight = planned.weight;
+function setFromTarget(target) {
+  const set = { targetReps: { ...target.reps }, reps: target.reps.max, weight: target.weight ?? null, done: false };
+  if (target.weight != null) set.targetWeight = target.weight;
   return set;
 }
 
@@ -21,7 +24,7 @@ function exerciseFromPlan(planned) {
   return {
     exerciseId: planned.exerciseId,
     planned: clone(planned),
-    sets: Array.from({ length: planned.sets }, () => setFromTarget(planned)),
+    sets: targetsOf(planned).map(setFromTarget),
   };
 }
 
@@ -69,7 +72,7 @@ export function unlogSet(w, exIdx, setIdx) {
 export function addSet(w, exIdx) {
   return updateExercise(w, exIdx, ex => {
     const last = ex.sets[ex.sets.length - 1];
-    const fresh = last ? { ...clone(last), done: false } : setFromTarget(ex.planned);
+    const fresh = last ? { ...clone(last), done: false } : setFromTarget(targetsOf(ex.planned)[0] ?? { reps: { min: 10, max: 10 }, weight: null });
     ex.sets.push(fresh);
     return ex;
   });
@@ -82,7 +85,7 @@ export function removeSet(w, exIdx, setIdx) {
   });
 }
 
-export function addExercise(w, exerciseId, planned = DEFAULT_PLANNED) {
+export function addExercise(w, exerciseId, planned = defaultPlanned('weight')) {
   const copy = clone(w);
   copy.exercises.push(exerciseFromPlan({ ...clone(planned), exerciseId }));
   return copy;
@@ -99,9 +102,13 @@ export function swapExercise(w, exIdx, newId) {
     ...ex,
     exerciseId: newId,
     swappedFrom: ex.swappedFrom ?? ex.exerciseId,
-    planned: { ...ex.planned, exerciseId: newId, weight: null },
+    planned: { ...ex.planned, exerciseId: newId, weight: null, targets: targetsOf(ex.planned).map(t => ({ ...t, weight: null })) },
     // weights from a different exercise are meaningless, so clear them on sets not yet done
-    sets: ex.sets.map(s => (s.done ? s : { ...s, weight: null })),
+    sets: ex.sets.map(s => {
+      if (s.done) return s;
+      const { targetWeight, ...rest } = s;
+      return { ...rest, weight: null };
+    }),
   }));
 }
 

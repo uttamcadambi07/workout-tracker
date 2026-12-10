@@ -1,16 +1,12 @@
 // Today: what's next in the plan, start or resume a workout.
-import { nextSession, planStatus, formatReps } from '../core/plan.js';
+import { nextSession, planStatus, targetsOf, targetSummary } from '../core/plan.js';
 import { startWorkout } from '../core/workout.js';
 import { needsBackupReminder } from '../core/backup.js';
 import { esc, todayIso, fmtDate, newId, openSheet, closeSheet } from './components.js';
 import { updateWakeLock } from '../app.js';
 import { actions as planActions } from './plans.js';
 
-function targetText(app, pe) {
-  const ex = app.exercise(pe.exerciseId);
-  if (ex.kind === 'timed') return `${pe.sets} × ${pe.reps.max} s`;
-  return `${pe.sets} × ${formatReps(pe.reps)}${pe.weight != null ? ` @ ${pe.weight} kg` : ''}`;
-}
+const targetText = (app, pe) => targetSummary(targetsOf(pe), app.exercise(pe.exerciseId).kind);
 
 export function sessionSummary(app, session) {
   if (session.logged === false) return '<p class="muted">Tick off when done, no sets to log.</p>';

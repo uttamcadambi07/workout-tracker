@@ -1,6 +1,6 @@
 // Service worker: keeps a copy of every app file so it opens with no internet.
 // Bump VERSION whenever any file changes so phones pick up the new copy.
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = `workout-tracker-${VERSION}`;
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
@@ -9,7 +9,7 @@ const FILES = [
   'js/core/library.js', 'js/core/plan.js', 'js/core/workout.js', 'js/core/swap.js',
   'js/core/timer.js', 'js/core/ics.js', 'js/core/backup.js',
   'js/ui/components.js', 'js/ui/today.js', 'js/ui/workout.js', 'js/ui/plans.js',
-  'js/ui/history.js', 'js/ui/settings.js', 'js/ui/calendar.js',
+  'js/ui/history.js', 'js/ui/settings.js', 'js/ui/calendar.js', 'js/core/progress.js',
 ];
 
 self.addEventListener('install', event => {

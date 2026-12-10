@@ -88,9 +88,21 @@ test('editSet changes values but not done state', () => {
   assert.equal(w2.exercises[0].sets[0].done, false);
   assert.equal(w.exercises[0].sets[0].weight, 60);
 });
-import { defaultPlanned, DEFAULT_PLANNED } from '../js/core/workout.js';
-test('timed exercises default to a 30 s hold, others to 3 x 8-12', () => {
-  assert.deepEqual(defaultPlanned('timed').reps, { min: 30, max: 30 });
-  assert.deepEqual(defaultPlanned('weight'), DEFAULT_PLANNED);
-  assert.deepEqual(defaultPlanned('reps'), DEFAULT_PLANNED);
+import { defaultPlanned } from '../js/core/workout.js';
+test('defaultPlanned gives three per-set targets (30 s holds for timed)', () => {
+  assert.deepEqual(defaultPlanned('timed').targets, Array(3).fill({ reps: { min: 30, max: 30 }, weight: null }));
+  assert.deepEqual(defaultPlanned('weight').targets, Array(3).fill({ reps: { min: 8, max: 12 }, weight: null }));
+  assert.equal(defaultPlanned('weight').restSet, 90);
+});
+test('startWorkout uses each set\'s own target', () => {
+  const pyramid = { exerciseId: 'dumbbell-bench-press', restSet: 90, restAfter: 120, targets: [
+    { reps: { min: 8, max: 8 }, weight: 18 }, { reps: { min: 7, max: 7 }, weight: 20 }, { reps: { min: 5, max: 5 }, weight: 22 }] };
+  const w = startWorkout(plan, { id: 's9', name: 'P', exercises: [pyramid] }, NOW);
+  assert.deepEqual(w.exercises[0].sets.map(s => [s.reps, s.weight, s.targetWeight]), [[8, 18, 18], [7, 20, 20], [5, 22, 22]]);
+});
+test('swap clears target weights on sets not yet done', () => {
+  const w = swapExercise(logSet(startWorkout(plan, session, NOW), 0, 0, { reps: 10, weight: 60 }), 0, 'dumbbell-bench-press');
+  assert.equal(w.exercises[0].sets[0].targetWeight, 60);
+  assert.equal(w.exercises[0].sets[1].targetWeight, undefined);
+  assert.ok(w.exercises[0].planned.targets.every(t => t.weight === null));
 });

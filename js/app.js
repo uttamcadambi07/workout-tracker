@@ -8,6 +8,7 @@
 import { openStore } from './store.js';
 import { LIBRARY } from './core/library.js';
 import { startTimer, remaining } from './core/timer.js';
+import { normalisePlan } from './core/plan.js';
 import * as today from './ui/today.js';
 import * as workout from './ui/workout.js';
 import * as plans from './ui/plans.js';
@@ -72,6 +73,7 @@ const app = {
   async reload() {
     [this.plans, this.workouts, this.custom, this.meta] = await Promise.all([
       this.store.getAll('plans'), this.store.getAll('workouts'), this.store.getAll('exercises'), this.store.allMeta()]);
+    this.plans = this.plans.map(normalisePlan); // older plans had one target per exercise
     this.timer = this.meta.timer ?? null;
   },
 

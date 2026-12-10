@@ -36,3 +36,34 @@ export function planStatus(plan, today) {
   const week = Math.min(plan.weeks, Math.max(1, Math.floor(days / 7) + 1));
   return { week, totalWeeks: plan.weeks, finished };
 }
+
+// ----- Per-set targets -----
+// A planned exercise holds one target per set: targets: [{ reps: {min,max}, weight: kg|null }].
+// Older plans stored a single target (sets, reps, weight); targetsOf converts those.
+export function targetsOf(pe) {
+  if (Array.isArray(pe.targets)) return structuredClone(pe.targets);
+  return Array.from({ length: pe.sets ?? 0 }, () => ({ reps: { ...pe.reps }, weight: pe.weight ?? null }));
+}
+
+export function normalisePlanned(pe) {
+  const { sets, reps, weight, targets, ...rest } = pe;
+  return { exerciseId: pe.exerciseId, targets: targetsOf(pe), ...rest };
+}
+
+export function normalisePlan(plan) {
+  return { ...plan, sessions: plan.sessions.map(s => ({ ...s, exercises: s.exercises.map(normalisePlanned) })) };
+}
+
+// Short text for a list of targets, e.g. "3 × 8-12 @ 60 kg" or "8×18, 7×20, 5×22 kg".
+export function targetSummary(targets, kind) {
+  if (!targets.length) return 'No sets';
+  const same = targets.every(t => t.reps.min === targets[0].reps.min && t.reps.max === targets[0].reps.max && t.weight === targets[0].weight);
+  const t0 = targets[0];
+  if (kind === 'timed') {
+    return same ? `${targets.length} × ${t0.reps.max} s` : `${targets.map(t => t.reps.max).join(', ')} s`;
+  }
+  if (same) return `${targets.length} × ${formatReps(t0.reps)}${t0.weight != null ? ` @ ${t0.weight} kg` : ''}`;
+  const anyWeight = targets.some(t => t.weight != null);
+  if (!anyWeight) return `${targets.map(t => formatReps(t.reps)).join(', ')} reps`;
+  return `${targets.map(t => (t.weight != null ? `${formatReps(t.reps)}×${t.weight}` : formatReps(t.reps))).join(', ')} kg`;
+}

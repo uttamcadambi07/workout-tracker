@@ -1,5 +1,5 @@
 // Plans: list of plans and the plan editor (sessions in rotation order, exercises with targets).
-import { parseReps, formatReps, planStatus } from '../core/plan.js';
+import { parseReps, formatReps, planStatus, targetsOf } from '../core/plan.js';
 import { defaultPlanned } from '../core/workout.js';
 import { esc, newId, todayIso, openSheet, closeSheet, openExercisePicker, toast } from './components.js';
 
@@ -18,19 +18,26 @@ function listView(app) {
 function exerciseRow(app, pe, si, ei, count) {
   const ex = app.exercise(pe.exerciseId);
   const d = `data-s="${si}" data-e="${ei}"`;
-  const field = (name, label, value, mode = 'numeric') =>
-    `<label>${label}<input inputmode="${mode}" value="${esc(value ?? '')}" data-change="ex-field" data-field="${name}" ${d}></label>`;
+  const targets = targetsOf(pe);
+  const repsLabel = ex.kind === 'timed' ? 'Seconds' : 'Reps';
+  const cell = (ti, field, value, mode, label) =>
+    `<td><input inputmode="${mode}" value="${esc(value ?? '')}" aria-label="Set ${ti + 1} ${label}"
+      data-change="target-field" data-field="${field}" data-t="${ti}" ${d}></td>`;
+  const rows = targets.map((t, ti) => `<tr><td class="n">${ti + 1}</td>
+      ${cell(ti, 'reps', ex.kind === 'timed' ? t.reps.max : formatReps(t.reps), ex.kind === 'timed' ? 'numeric' : 'text', repsLabel)}
+      ${ex.kind === 'weight' ? cell(ti, 'weight', t.weight, 'decimal', 'kg') : ''}
+      <td><button class="icon danger" data-act="target-del" data-t="${ti}" ${d} aria-label="Remove set ${ti + 1}">✕</button></td></tr>`).join('');
   return `<div class="pe">
     <div class="row between"><strong class="grow">${esc(ex.name)}</strong>
       <button class="icon" data-act="ex-up" ${d} ${ei === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
       <button class="icon" data-act="ex-down" ${d} ${ei === count - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
-      <button class="icon danger" data-act="ex-del" ${d} aria-label="Remove">✕</button></div>
-    <div class="pe-grid">
-      ${field('sets', 'Sets', pe.sets)}
-      ${field('reps', ex.kind === 'timed' ? 'Seconds' : 'Reps', formatReps(pe.reps), 'text')}
-      ${field('weight', 'kg', pe.weight, 'decimal')}
-      ${field('restSet', 'Rest (s)', pe.restSet)}
-      ${field('restAfter', 'Rest after', pe.restAfter)}
+      <button class="icon danger" data-act="ex-del" ${d} aria-label="Remove exercise">✕</button></div>
+    <table class="sets"><thead><tr><th></th><th>${repsLabel}${ex.kind === 'timed' ? '' : ' (e.g. 8 or 8-12)'}</th>${ex.kind === 'weight' ? '<th>kg</th>' : ''}<th></th></tr></thead>
+      <tbody>${rows}</tbody></table>
+    <div class="row wrap" style="margin-top:6px">
+      <button data-act="target-add" ${d}>＋ Set</button>
+      <label class="small muted">Rest between sets (s)<input inputmode="numeric" value="${pe.restSet}" data-change="ex-field" data-field="restSet" ${d} style="width:80px"></label>
+      <label class="small muted">Rest after (s)<input inputmode="numeric" value="${pe.restAfter}" data-change="ex-field" data-field="restAfter" ${d} style="width:80px"></label>
     </div></div>`;
 }
 
@@ -53,6 +60,7 @@ function editorView(app, plan) {
   const active = plan.id === app.meta.activePlanId;
   return `<div class="row between"><a class="btn link" href="#/plans">‹ Plans</a>
       ${active ? '<span class="badge">Active</span>' : '<button class="primary" data-act="activate">Make active</button>'}</div>
+    <h1>Edit plan</h1>
     <div class="card">
       <label class="field">Plan name<input value="${esc(plan.name)}" data-change="plan-field" data-field="name"></label>
       <div class="row"><label class="field grow">Start date<input type="date" value="${esc(plan.startDate)}" data-change="plan-field" data-field="startDate"></label>
@@ -118,19 +126,32 @@ export const actions = {
   'ex-del': (app, el) => change(app, p => p.sessions[si(el)].exercises.splice(ei(el), 1)),
   'ex-field': (app, el) => change(app, p => {
     const pe = p.sessions[si(el)].exercises[ei(el)];
-    const f = el.dataset.field;
+    const n = parseInt(el.value.trim(), 10);
+    if (n >= 0 && n <= 3600) pe[el.dataset.field] = n; else toast('Please enter a whole number of seconds');
+  }),
+  // Per-set targets
+  'target-field': (app, el) => change(app, p => {
+    const pe = p.sessions[si(el)].exercises[ei(el)];
+    pe.targets = targetsOf(pe);
+    const t = pe.targets[Number(el.dataset.t)];
     const v = el.value.trim().replace(',', '.');
-    if (f === 'reps') {
+    if (el.dataset.field === 'reps') {
       const r = parseReps(v);
-      if (r) pe.reps = r; else toast('Reps must be a number like 10 or a range like 8-12');
-    } else if (f === 'weight') {
-      if (v === '') pe.weight = null;
-      else if (Number(v) >= 0) pe.weight = Number(v); else toast('Weight must be a number');
-    } else {
-      const n = parseInt(v, 10);
-      const min = f === 'sets' ? 1 : 0;
-      if (n >= min && n <= 3600) pe[f] = n; else toast('Please enter a whole number');
-    }
+      if (r) t.reps = r; else toast(app.exercise(pe.exerciseId).kind === 'timed' ? 'Seconds must be a whole number' : 'Reps must be a number like 10 or a range like 8-12');
+    } else if (v === '') t.weight = null;
+    else if (Number(v) >= 0) t.weight = Number(v);
+    else toast('Weight must be a number');
+  }),
+  'target-add': (app, el) => change(app, p => {
+    const pe = p.sessions[si(el)].exercises[ei(el)];
+    pe.targets = targetsOf(pe);
+    const last = pe.targets.at(-1) ?? { reps: { min: 10, max: 10 }, weight: null };
+    pe.targets.push(structuredClone(last));
+  }),
+  'target-del': (app, el) => change(app, p => {
+    const pe = p.sessions[si(el)].exercises[ei(el)];
+    pe.targets = targetsOf(pe);
+    pe.targets.splice(Number(el.dataset.t), 1);
   }),
   'delete-plan'(app) {
     openSheet(app, `<h2>Delete this plan?</h2><p class="muted">Your workout history is kept.</p>

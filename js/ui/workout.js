@@ -1,5 +1,6 @@
 // Workout: log sets against targets, rest timer, swaps, finish.
-import { formatReps } from '../core/plan.js';
+import { formatReps, targetSummary } from '../core/plan.js';
+import { newPersonalBests } from '../core/progress.js';
 import { logSet, unlogSet, editSet, addSet, removeSet, addExercise, removeExercise,
   swapExercise, finishWorkout, lastPerformance, applySwapToPlan, defaultPlanned } from '../core/workout.js';
 import { alternatives } from '../core/swap.js';
@@ -16,11 +17,7 @@ function lastText(sets, kind) {
   return `<p class="small muted">Last time: ${parts.join(', ')}${kind === 'weight' ? ' kg' : ''}</p>`;
 }
 
-function targetText(ex, kind) {
-  const p = ex.planned;
-  if (kind === 'timed') return `${ex.sets.length} × ${p.reps.max} s`;
-  return `${ex.sets.length} × ${formatReps(p.reps)}${p.weight != null ? ` @ ${p.weight} kg` : ''}`;
-}
+const targetText = (ex, kind) => targetSummary(ex.sets.map(s => ({ reps: s.targetReps, weight: s.targetWeight ?? null })), kind);
 
 function setRow(ex, kind, i, s, exIdx) {
   const cls = s.done ? 'done' : '';
@@ -173,7 +170,11 @@ export const actions = {
         await app.setTimer(null);
         updateWakeLock();
         const sets = done.exercises.reduce((n, e) => n + e.sets.filter(s => s.done).length, 0);
-        openSheet(app, `<h2>Well done</h2><p>${esc(done.sessionName)}: ${minutes(done.start, done.end)} min${done.logged ? `, ${sets} sets` : ''}.</p>
+        const names = { volume: 'session volume', topWeight: 'heaviest weight', bestSet: 'best set' };
+        const pbs = newPersonalBests(done, app.workouts, id => app.exercise(id).kind);
+        const pbHtml = pbs.length ? `<div class="card"><strong>New personal best${pbs.length > 1 ? 's' : ''} 🏆</strong>${pbs.map(p =>
+          `<p class="small">${esc(app.exercise(p.exerciseId).name)}: ${p.records.map(r => names[r]).join(', ')}</p>`).join('')}</div>` : '';
+        openSheet(app, `<h2>Well done</h2><p>${esc(done.sessionName)}: ${minutes(done.start, done.end)} min${done.logged ? `, ${sets} set${sets === 1 ? '' : 's'}` : ''}.</p>${pbHtml}
           <button class="primary big" data-act="cal">Add to calendar</button>
           <button class="big" data-act="ok">Done</button>`, {
           cal: () => addToCalendar(app, done),

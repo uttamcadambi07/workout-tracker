@@ -30,10 +30,15 @@ await step('create a 2-session plan', async () => {
   await act('add-ex');
   await page.locator('[data-input="search"]').fill('barbell bench');
   await page.locator('.sheet [data-act="pick"]').first().click();
-  await page.locator('[data-field="sets"]').first().fill('2');
-  await page.locator('[data-field="sets"]').first().press('Tab');
-  await page.locator('[data-field="weight"]').first().fill('60');
-  await page.locator('[data-field="weight"]').first().press('Tab');
+  // three default sets: remove one, then give each remaining set its own target
+  await page.locator('[data-act="target-del"]').nth(2).click();
+  await page.waitForFunction(() => document.querySelectorAll('[data-act="target-del"]').length === 2);
+  const tf = (field, t) => page.locator(`[data-change="target-field"][data-field="${field}"][data-t="${t}"]`).first();
+  for (const [t, reps, kg] of [[0, '8', '60'], [1, '6', '65']]) {
+    await tf('reps', t).fill(reps); await tf('reps', t).press('Tab');
+    await tf('weight', t).fill(kg); await tf('weight', t).press('Tab');
+  }
+  await page.waitForFunction(() => document.querySelector('[data-field="weight"][data-t="1"]')?.value === '65');
   await act('add-ex');
   await page.locator('[data-input="search"]').fill('plank');
   await page.locator('.sheet [data-act="pick"]').first().click();
@@ -50,12 +55,14 @@ await step('today offers session 1', async () => {
   await page.click('a[data-tab="today"]');
   await page.waitForSelector('[data-act="start"]');
   assert.match(await page.locator('main').innerText(), /Next up\s+Push/);
+  assert.match(await page.locator('main').innerText(), /8×60, 6×65 kg/);
   await shot('3-today');
 });
 
 await step('log a set and start the rest timer', async () => {
   await act('start');
   await page.waitForURL(/#\/workout/);
+  assert.equal(await page.locator('[data-change="edit"][data-field="weight"]').nth(1).inputValue(), '65');
   await page.locator('[data-field="reps"]').first().fill('9');
   await act('tick');
   await page.waitForTimeout(400);
@@ -114,6 +121,37 @@ await step('today now offers session 2 (rotation)', async () => {
   assert.match(await page.locator('main').innerText(), /Next up\s+Pilates/);
 });
 
+await step('heavier repeat workout shows a personal best and the volume page', async () => {
+  const pushWorkout = async kg => {
+    await page.click('a[data-tab="today"]');
+    await act('choose');
+    await page.locator('.sheet [data-act="pick"]', { hasText: 'Push' }).click();
+    await page.waitForURL(/#\/workout/);
+    const w = page.locator('[data-change="edit"][data-field="weight"]');
+    await w.nth(0).fill(String(kg)); await w.nth(0).press('Tab');
+    await act('tick', 0); await page.waitForSelector('tr.done');
+    await act('timer-skip');
+    await act('finish');
+    await page.locator('.sheet [data-act="yes"]').click();
+    await page.waitForSelector('.sheet [data-act="ok"]');
+  };
+  await pushWorkout(62);
+  assert.doesNotMatch(await page.locator('.sheet').innerText(), /personal best/); // first barbell session: nothing to beat
+  await page.locator('.sheet [data-act="ok"]').click();
+  await pushWorkout(64);
+  assert.match(await page.locator('.sheet').innerText(), /New personal best[\s\S]*Barbell Bench Press: .*heaviest weight/);
+  await shot('6b-pb');
+  await page.locator('.sheet [data-act="ok"]').click();
+  await page.click('a[data-tab="history"]');
+  await page.waitForSelector('h1:has-text("History")');
+  await page.locator('a', { hasText: 'Barbell Bench Press' }).click();
+  await page.waitForSelector('text=Personal bests');
+  const txt = await page.locator('main').innerText();
+  assert.match(txt, /Heaviest weight\s+64 kg/);
+  assert.match(txt, /Best session volume\s+512 kg/); // 8 reps × 64 kg
+  await shot('7b-progress');
+});
+
 await step('malformed backup refused, data untouched', async () => {
   await page.click('a[data-tab="settings"]');
   await page.setInputFiles('[data-change="import"]', { name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{bad') });
@@ -125,7 +163,22 @@ await step('malformed backup refused, data untouched', async () => {
   assert.match(await page.locator('main').innerText(), /Push/);
 });
 
+await step('old-format backup imports and converts to per-set targets', async () => {
+  const legacy = { app: 'workout-tracker', version: 1, workouts: [], exercises: [], meta: { activePlanId: 'old' },
+    plans: [{ id: 'old', name: 'Old plan', startDate: '2026-12-01', weeks: 4, sessions: [{ id: 's', name: 'Legs', logged: true,
+      exercises: [{ exerciseId: 'back-squat', sets: 3, reps: { min: 5, max: 5 }, weight: 100, restSet: 120, restAfter: 150 }] }] }] };
+  await page.click('a[data-tab="settings"]');
+  await page.setInputFiles('[data-change="import"]', { name: 'old.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(legacy)) });
+  await page.locator('.sheet [data-act="yes"]').click();
+  await page.waitForSelector('text=Next up');
+  assert.match(await page.locator('main').innerText(), /3 × 5 @ 100 kg/);
+  await page.goto(URL + '#/plans/old');
+  await page.waitForSelector('[data-change="target-field"]');
+  assert.equal(await page.locator('[data-change="target-field"][data-field="weight"]').count(), 3);
+});
+
 await step('works offline after first load', async () => {
+  await page.goto(URL + '#/today');
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload(); // let the service worker control the page
   await page.waitForTimeout(300);

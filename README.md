@@ -3,10 +3,11 @@
 A personal workout tracker that runs on an iPhone as a home-screen app and works offline.
 
 - Custom splits and plans with a set length in weeks. Sessions run in rotation: the app always offers the session after the last one completed.
-- Targets per exercise (sets, reps or a rep range, optional kg). Actual reps and weight are logged per set.
+- Each set has its own target in the plan (reps or a rep range, kg, or seconds for timed exercises). Actual reps and weight are logged per set.
 - Rest timer that starts when a set is ticked. It uses separate rest times between sets and between exercises.
 - Built-in library of 114 exercises tagged by muscle group and equipment. Swap mid-workout, hiding equipment that is in use.
-- History, progress chart per exercise, "Add to calendar" for finished workouts.
+- History and a progress page per exercise: volume chart (sum of reps × kg per session) and three personal bests (best session volume, heaviest weight, best single set). New records are announced when a workout is finished.
+- "Add to calendar" for finished workouts.
 - Data stays on the phone. Export and import a backup from Settings.
 
 ## Put it online (GitHub Pages, free)
