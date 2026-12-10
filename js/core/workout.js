@@ -2,6 +2,12 @@
 
 export const DEFAULT_PLANNED = { sets: 3, reps: { min: 8, max: 12 }, restSet: 90, restAfter: 120 };
 
+// Starting targets for a newly added exercise; timed ones (e.g. plank) get a 30 s hold.
+export function defaultPlanned(kind) {
+  if (kind === 'timed') return { sets: 3, reps: { min: 30, max: 30 }, restSet: 60, restAfter: 90 };
+  return structuredClone(DEFAULT_PLANNED);
+}
+
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const clone = x => structuredClone(x);
 
@@ -42,6 +48,13 @@ function updateExercise(w, exIdx, fn) {
 export function logSet(w, exIdx, setIdx, actual) {
   return updateExercise(w, exIdx, ex => {
     ex.sets[setIdx] = { ...ex.sets[setIdx], ...actual, done: true };
+    return ex;
+  });
+}
+
+export function editSet(w, exIdx, setIdx, values) {
+  return updateExercise(w, exIdx, ex => {
+    ex.sets[setIdx] = { ...ex.sets[setIdx], ...values };
     return ex;
   });
 }

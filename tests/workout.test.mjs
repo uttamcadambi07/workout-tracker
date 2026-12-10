@@ -80,3 +80,17 @@ test('applySwapToPlan changes only that session', () => {
   assert.equal(p.sessions[1].exercises[0].exerciseId, 'barbell-bench-press');
   assert.equal(plan.sessions[0].exercises[0].exerciseId, 'barbell-bench-press');
 });
+import { editSet } from '../js/core/workout.js';
+test('editSet changes values but not done state', () => {
+  const w = startWorkout(plan, session, NOW);
+  const w2 = editSet(w, 0, 0, { weight: 70 });
+  assert.equal(w2.exercises[0].sets[0].weight, 70);
+  assert.equal(w2.exercises[0].sets[0].done, false);
+  assert.equal(w.exercises[0].sets[0].weight, 60);
+});
+import { defaultPlanned, DEFAULT_PLANNED } from '../js/core/workout.js';
+test('timed exercises default to a 30 s hold, others to 3 x 8-12', () => {
+  assert.deepEqual(defaultPlanned('timed').reps, { min: 30, max: 30 });
+  assert.deepEqual(defaultPlanned('weight'), DEFAULT_PLANNED);
+  assert.deepEqual(defaultPlanned('reps'), DEFAULT_PLANNED);
+});
